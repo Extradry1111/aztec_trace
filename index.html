@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Aztec Trace</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron&display=swap" rel="stylesheet">
+  <style>
+    body {
+      margin:0;
+      font-family:'Orbitron',sans-serif;
+      background: linear-gradient(270deg, #321e4c, #8C7EFF, #321e4c);
+      background-size: 600% 600%;
+      animation: bgFlow 15s ease infinite;
+      color:#eee;
+      overflow-x:hidden;
+      text-align:center;
+      padding-top:40px;
+    }
+    @keyframes bgFlow {
+      0% { background-position:0% 50%; }
+      50% { background-position:100% 50%; }
+      100% { background-position:0% 50%; }
+    }
+    h1 {
+      font-size:3rem;
+      color:#8C7EFF;
+      text-shadow:0 0 12px #8C7EFF;
+    }
+    .btn { margin:10px; padding:12px 25px; font-size:1.1rem;
+      background:#8C7EFF; color:#321e4c; border:none; border-radius:30px;
+      cursor:pointer; transition: background 0.3s; }
+    .btn:hover { background:#b29fff; }
+    .glow { text-shadow:0 0 8px #8C7EFF; }
+    .info { font-size:1.2rem; margin:10px; text-shadow:0 0 6px #8C7EFF; }
+    #grid { display:grid; justify-content:center; gap:4px; margin:20px auto; user-select:none; }
+    .cell {
+      width:38px; height:38px; font-size:1.3rem;
+      background:#321e4c; color:#eee; border:1px solid #8C7EFF;
+      display:flex; align-items:center; justify-content:center;
+      cursor:pointer; transition:0.2s; user-select:none;
+    }
+    .cell.selected { background:#8C7EFF; color:#321e4c; }
+    .cell.found { background:#b29fff; color:#321e4c; box-shadow:0 0 8px #b29fff; }
+    .word-list { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:15px; }
+    .word {
+      border:1px solid #8C7EFF; padding:6px 10px; border-radius:4px;
+      color:#8C7EFF; font-size:1rem; user-select:none;
+    }
+    .word.found { background:#8C7EFF; color:#321e4c; box-shadow:0 0 8px #8C7EFF; }
+    #win-msg { margin-top:20px; font-size:1.4rem; color:#8C7EFF; text-shadow:0 0 10px #b29fff; }
+  </style>
+</head>
+<body>
+  <h1>Aztec Trace</h1>
+  <div id="start-screen">
+    <p class="info glow">Choose difficulty:</p>
+    <button class="btn" onclick="startGame(5,8)">Easy (5 words)</button>
+    <button class="btn" onclick="startGame(8,10)">Medium (8 words)</button>
+    <button class="btn" onclick="startGame(12,12)">Hard (12 words)</button>
+  </div>
+  <div id="game" style="display:none;">
+    <p class="info glow">Time: <span id="time">0</span>s | Score: <span id="score">0</span></p>
+    <div class="word-list" id="word-list"></div>
+    <div id="grid"></div>
+    <div id="win-msg"></div>
+    <button class="btn" id="again-btn" style="display:none;" onclick="resetGame()">Play Again</button>
+    <button class="btn" onclick="backToMenu()">Back to Menu</button>
+  </div>
+
+<script>
+  const allWords = [
+    "AZTEC", "PRIVACY", "ZKROLLUP", "NOIR", "VERIFIER", "PROOF",
+    "NODE", "LEDGER", "CONTRACT", "DEFI", "UTXO", "CRYPTO", "CONSENSUS"
+  ];
+
+  let gridSize, words, grid = [], sel = [], found = [], timer=0, score=0, timerId;
+  const gridEl = document.getElementById("grid"), wordListEl = document.getElementById("word-list"),
+        timeEl = document.getElementById("time"), scoreEl = document.getElementById("score"),
+        winMsg = document.getElementById("win-msg"), start = document.getElementById("start-screen"),
+        game = document.getElementById("game");
+
+  function startGame(cnt, size) {
+    gridSize = size;
+    words = shuffle(allWords).slice(0, cnt);
+    start.style.display="none"; game.style.display="block";
+    resetState();
+    gridEl.style.gridTemplateColumns = `repeat(${gridSize},38px)`;
+    generateGrid();
+    renderGrid(); renderWords();
+    timerId = setInterval(()=>{
+      timer++; timeEl.textContent = timer;
+    },1000);
+  }
+
+  function resetState(){
+    sel = []; found = []; timer = 0; score = 0;
+    timeEl.textContent = timer; scoreEl.textContent = score;
+    winMsg.textContent = "";
+    clearInterval(timerId);
+  }
+
+  function generateGrid(){
+    grid = Array(gridSize*gridSize).fill("");
+    const dirs = [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+    const place = word => {
+      for(let a=0;a<1000;a++){
+        const dir = dirs[Math.floor(Math.random()*dirs.length)];
+        const row = Math.floor(Math.random()*gridSize), col = Math.floor(Math.random()*gridSize);
+        let ok = true;
+        for(let i=0;i<word.length;i++){
+          const r=row+dir[1]*i, c=col+dir[0]*i;
+          if(r<0||r>=gridSize||c<0||c>=gridSize|| (grid[r*gridSize+c] && grid[r*gridSize+c]!==word[i])) { ok=false; break;}
+        }
+        if(!ok) continue;
+        for(let i=0;i<word.length;i++){
+          const r=row+dir[1]*i, c=col+dir[0]*i;
+          grid[r*gridSize+c] = word[i];
+        }
+        return true;
+      }
+      return false;
+    };
+    for(let w of words){
+      if(!place(w)){ return generateGrid(); }
+    }
+    for(let i=0;i<grid.length;i++) if(!grid[i]) grid[i] = String.fromCharCode(65+Math.floor(Math.random()*26));
+  }
+
+  function renderGrid(){
+    gridEl.innerHTML="";
+    grid.forEach((ch,i)=>{
+      let d = document.createElement("div");
+      d.className="cell"; d.textContent=ch; d.dataset.i=i;
+      d.onclick = ()=>toggle(d); gridEl.appendChild(d);
+    });
+  }
+
+  function renderWords(){
+    wordListEl.innerHTML="";
+    words.forEach(w=>{
+      let d = document.createElement("div");
+      d.className="word"; d.textContent=w;
+      wordListEl.appendChild(d);
+    });
+  }
+
+  function toggle(cell){
+    let i = +cell.dataset.i;
+    if(cell.classList.contains("found")) return;
+    if(sel.includes(i)){
+      sel = sel.filter(v=>v!==i);
+      cell.classList.remove("selected");
+    } else {
+      sel.push(i); cell.classList.add("selected");
+    }
+    check();
+  }
+
+  function check(){
+    if(sel.length<2) return;
+    const sorted = sel.slice().sort((a,b)=>a-b);
+    const word = sorted.map(i=>grid[i]).join("");
+    const rev = word.split("").reverse().join("");
+    words.forEach((w,j)=>{
+      if((w===word||w===rev)&&!found.includes(w)){
+        found.push(w);
+        sorted.forEach(i=> {
+          const c = gridEl.children[i];
+          c.classList.remove("selected"); c.classList.add("found");
+        });
+        [...wordListEl.children][j].classList.add("found");
+        score += w.length*10; scoreEl.textContent = score;
+        sel=[]; done();
+      }
+    });
+  }
+
+  function done(){
+    if(found.length===words.length){
+      clearInterval(timerId);
+      winMsg.textContent = `🎉 Found all ${words.length} in ${timer}s — Score: ${score}`;
+      document.getElementById("again-btn").style.display="inline-block";
+    }
+  }
+
+  function resetGame(){ startGame(words.length, gridSize); }
+  function backToMenu(){ clearInterval(timerId); start.style.display="block"; game.style.display="none"; }
+  function shuffle(a){ return a.slice().sort(()=>Math.random()-0.5); }
+</script>
+</body>
+</html>
